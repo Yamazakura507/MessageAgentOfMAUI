@@ -33,6 +33,7 @@ public abstract class MessageListViewBase : CollectionListView<
 
     internal static readonly MessageSortParametr[] SortParameters =
     [
+        MessageSortParametr.DateAdded,
         MessageSortParametr.SortOrder,
         MessageSortParametr.Title,
         MessageSortParametr.Type,
@@ -80,6 +81,7 @@ public abstract class MessageListViewBase : CollectionListView<
 
     private static string GetSortParameterName(MessageSortParametr parameter) => parameter switch
     {
+        MessageSortParametr.DateAdded => "Дата добавления",
         MessageSortParametr.SortOrder => "Порядок отображения",
         MessageSortParametr.Title => "Заголовок",
         MessageSortParametr.Type => "Тип",

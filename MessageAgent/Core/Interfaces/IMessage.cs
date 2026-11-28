@@ -13,6 +13,10 @@ namespace MessageAgent.Core.Interfaces
         /// </summary>
         Guid Id { get; }
         /// <summary>
+        /// Gets the UTC date and time when the message was created.
+        /// </summary>
+        DateTimeOffset DateAdded { get; }
+        /// <summary>
         /// Gets or sets the explicit display order used by a MessageCollection.
         /// </summary>
         int SortOrder { get; set; }

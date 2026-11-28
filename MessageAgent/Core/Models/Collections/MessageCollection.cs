@@ -6,6 +6,8 @@ using MessageAgent.Core.Models.ExtentionKinds;
 using MessageAgent.Core.Models.Filtering;
 using MessageAgent.Core.Models.Grouping;
 using MessageAgent.Core.Models.SortRule;
+using SortLib.Enums;
+using System.Collections.ObjectModel;
 
 namespace MessageAgent.Core.Models.Collections;
 
@@ -24,19 +26,27 @@ public sealed class MessageCollection : CollectionViewCollection<
     MessageGroupRule,
     MessageSortRule>
 {
-    /// <summary>Filtered and searched messages in current sort order.</summary>
-    public System.Collections.ObjectModel.ReadOnlyObservableCollection<Message> FilteredMessages => FilteredItems;
+    /// <summary>
+    /// Filtered and searched messages in current sort order.
+    /// </summary>
+    public ReadOnlyObservableCollection<Message> FilteredMessages => FilteredItems;
 
-    /// <summary>Creates an empty collection with SortOrder as the default key.</summary>
-    public MessageCollection()
-        : base(GetSortKey, MessageSortParametr.SortOrder, MatchesFilter, GetSearchValues, GetGroupKey) { }
+    /// <summary>
+    /// Creates an empty collection with newest messages first by DateAdded.
+    /// </summary>
+    public MessageCollection() : base(GetSortKey, MessageSortParametr.SortOrder, MatchesFilter, GetSearchValues, GetGroupKey) => InitializeDefaultSorting();
 
-    /// <summary>Creates a collection from existing messages.</summary>
+    /// <summary>
+    /// Creates a collection from existing messages, with newest messages first.
+    /// </summary>
     /// <param name="messages">Initial messages to add to the collection.</param>
-    public MessageCollection(IEnumerable<Message> messages)
-        : base(messages, GetSortKey, MessageSortParametr.SortOrder, MatchesFilter, GetSearchValues, GetGroupKey) { }
+    public MessageCollection(IEnumerable<Message> messages) : base(messages, GetSortKey, MessageSortParametr.SortOrder, MatchesFilter, GetSearchValues, GetGroupKey) => InitializeDefaultSorting();
 
-    /// <summary>Creates a grouping snapshot using the shared GroupNode model.</summary>
+    private void InitializeDefaultSorting() => SortRules.Add(new MessageSortRule(MessageSortParametr.DateAdded, SortType.Descending));
+
+    /// <summary>
+    /// Creates a grouping snapshot using the shared GroupNode model.
+    /// </summary>
     /// <param name="parameters">Message fields used to create the hierarchy, in outer-to-inner order.</param>
     /// <returns>The resulting generic group nodes.</returns>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="parameters"/> is null.</exception>
@@ -44,8 +54,8 @@ public sealed class MessageCollection : CollectionViewCollection<
     public IReadOnlyList<GroupNode<Message, GroupMessageParametrs>> GroupBy(params GroupMessageParametrs[] parameters)
     {
         ArgumentNullException.ThrowIfNull(parameters);
-        if (parameters.Length == 0)
-            throw new ArgumentException("At least one grouping parameter must be specified.", nameof(parameters));
+
+        if (parameters.Length == 0) throw new ArgumentException("At least one grouping parameter must be specified.", nameof(parameters));
 
         return FilteredItems.Group(parameters, GetGroupKey).ToList();
     }
@@ -53,6 +63,7 @@ public sealed class MessageCollection : CollectionViewCollection<
     private static bool MatchesFilter(Message message, MessageFilterRule rule)
     {
         object? value = rule.Value;
+
         return rule.WhereParametr switch
         {
             MessageFilterParametr.Type => MatchesType(message, value),
@@ -75,13 +86,16 @@ public sealed class MessageCollection : CollectionViewCollection<
             return names.Any(name => string.Equals(message.Type.Name, name, StringComparison.OrdinalIgnoreCase));
 
         string expected = value is MessageType messageType ? messageType.Name : value.ToString() ?? string.Empty;
+
         return string.Equals(message.Type.Name, expected, StringComparison.OrdinalIgnoreCase);
     }
 
     private static bool ContainsStatus(Message message, object? value)
     {
         if (message.Status.Count == 0 || value is null) return false;
+
         string expected = value.ToString() ?? string.Empty;
+
         return expected.Length > 0
             && message.Status.Any(status => status.Name.Contains(expected, StringComparison.OrdinalIgnoreCase));
     }
@@ -91,6 +105,7 @@ public sealed class MessageCollection : CollectionViewCollection<
         if (value is null) return true;
         if (value is bool boolean) return boolean;
         if (value is string text && bool.TryParse(text, out bool parsed)) return parsed;
+
         return Convert.ToBoolean(value, System.Globalization.CultureInfo.InvariantCulture);
     }
 
@@ -114,6 +129,7 @@ public sealed class MessageCollection : CollectionViewCollection<
     {
         MessageSortParametr.SortOrder => message.SortOrder,
         MessageSortParametr.Id => message.Id,
+        MessageSortParametr.DateAdded => message.DateAdded,
         MessageSortParametr.Title => message.Title,
         MessageSortParametr.Type => message.Type.Name,
         MessageSortParametr.Description => message.Description,

@@ -53,5 +53,10 @@ public enum MessageSortParametr
     /// <summary>
     /// Number of links attached to the message.
     /// </summary>
-    LinkCount
+    LinkCount,
+
+    /// <summary>
+    /// UTC date and time when the message was created.
+    /// </summary>
+    DateAdded
 }

@@ -42,6 +42,12 @@ public class Message : IMessage, INotifyPropertyChanged
     public Guid Id { get; } = Guid.NewGuid();
 
     /// <summary>
+    /// Gets the UTC date and time when this message instance was created.
+    /// This value can be supplied when restoring a previously created message.
+    /// </summary>
+    public DateTimeOffset DateAdded { get; init; } = DateTimeOffset.UtcNow;
+
+    /// <summary>
     /// Gets or sets the explicit display order. Lower values appear first when no explicit
     /// sorting rules are configured. Equal values preserve their current order.
     /// </summary>
