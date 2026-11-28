@@ -3,6 +3,8 @@ using Microsoft.Windows.AppNotifications.Builder;
 using MessageAgent.Services.Interfaces;
 using System.Diagnostics;
 using MessageAgent.Core.Models;
+using MessageAgent.Services.Models;
+using MessageAgent.Services.Factory;
 
 namespace MessageAgent.Services;
 
@@ -29,7 +31,7 @@ internal sealed class WindowsMessageNotificationService : IMessageNotificationSe
     {
         ArgumentNullException.ThrowIfNull(message);
 
-        MessageNotificationContent content = MessageNotificationContentFactory.From(message);
+        MessageNotificationContent content = message.From();
 
         return ShowAsync(content.Title, content.Description, launchTarget, cancellationToken);
     }

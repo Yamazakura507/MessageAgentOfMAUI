@@ -3,6 +3,8 @@ using Android.Content;
 using MessageAgent.Services.Interfaces;
 using MessageAgent.Core.Models;
 using MessageAgent.Platforms.Android.Models;
+using MessageAgent.Services.Models;
+using MessageAgent.Services.Factory;
 
 namespace MessageAgent.Services;
 
@@ -27,7 +29,7 @@ internal sealed class AndroidMessageNotificationService : IMessageNotificationSe
     {
         ArgumentNullException.ThrowIfNull(message);
 
-        MessageNotificationContent content = MessageNotificationContentFactory.From(message);
+        MessageNotificationContent content = message.From();
 
         return ShowAsync(content.Title, content.Description, launchTarget, cancellationToken);
     }
