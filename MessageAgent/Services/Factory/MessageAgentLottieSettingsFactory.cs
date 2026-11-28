@@ -16,7 +16,7 @@ internal static class MessageAgentLottieSettingsFactory
     /// <summary>
     /// Resolves CollectionLib's shared close animation with the requested fill color.
     /// </summary>
-    public static LottieResourceSettings GetCloseSettings(Color fillColor) => LottieResourceResolver.GetSettings(
+    public static LottieResourceSettings GetCloseSettings(this Color fillColor) => LottieResourceResolver.GetSettings(
             CollectionListLottieKeys.Close,
             defaultResources: CollectionListDefaultResourceDictionary.Instance,
             defaultRestingProgress: 1d,
@@ -28,7 +28,7 @@ internal static class MessageAgentLottieSettingsFactory
     /// <summary>
     /// Applies a resolved animation resource to its XAML-declared Lottie view.
     /// </summary>
-    public static void Apply(LottieView animation, LottieResourceSettings settings)
+    public static void Apply(this LottieView animation, LottieResourceSettings settings)
     {
         ArgumentNullException.ThrowIfNull(animation);
         ArgumentNullException.ThrowIfNull(settings);

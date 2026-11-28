@@ -36,10 +36,17 @@ public static class MessageAgentControlsServiceCollectionExtensions
         services.TryAddSingleton<IVisualValueViewFactory, VisualValueViewFactory>();
         services.TryAddSingleton<IStatusBorderColorResolver, StatusBorderColorResolver>();
         services.TryAddSingleton<IMessagePresentationService, MessagePresentationService>();
+        #if WINDOWS
+            services.TryAddSingleton<IMessageNotificationService, WindowsMessageNotificationService>();
+        #elif ANDROID
+            services.TryAddSingleton<IMessageNotificationService, AndroidMessageNotificationService>();
+        #endif
 
         services.TryAddTransient<IMessageLabelAnimator, MessageLabelAnimator>();
         services.TryAddTransient<IMessageAutoHideService, MessageAutoHideService>();
         services.TryAddTransient<IMessageDetailsPageFactory, MessageDetailsPageFactory>();
+
+
 
         services.AddTransient<MessageProvider>();
 

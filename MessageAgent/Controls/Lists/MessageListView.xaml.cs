@@ -1,3 +1,4 @@
+using System.Collections.Specialized;
 using System.ComponentModel;
 using CollectionLib.Collections;
 using CollectionLib.Controls;
@@ -13,6 +14,9 @@ using MessageAgent.Resources.ExtensionResources;
 using CollectionLib.Resources.ExtensionResources;
 using MessageAgent.Controls.Lists.Abstract;
 using CollectionLib.Enums;
+using MessageAgent.Services;
+using MessageAgent.Services.Interfaces;
+using System.Diagnostics;
 
 namespace MessageAgent.Controls.Lists;
 
@@ -29,6 +33,9 @@ public partial class MessageListView : MessageListViewBase
     private bool hasInitializedTypes;
     private string statusFilterText = string.Empty;
     private double lastRenderedTypeWidth = -1;
+    private readonly object notificationSync = new();
+    private readonly List<Message> pendingNotificationMessages = [];
+    private CancellationTokenSource? notificationDebounce;
 
     /// <summary>
     /// Identifies the <see cref="ItemsSource"/> bindable property.
@@ -51,12 +58,42 @@ public partial class MessageListView : MessageListViewBase
     public new static readonly BindableProperty DockTitleTextProperty = CollectionListViewBase.DockTitleTextProperty;
 
     /// <summary>
+    /// Enables or disables native notifications when new messages are added. Enabled by default.
+    /// </summary>
+    public static readonly BindableProperty IsNotificationNewMessageProperty =
+        BindableProperty.Create(nameof(IsNotificationNewMessage), typeof(bool), typeof(MessageListView), true);
+
+    /// <summary>
+    /// Optional host-defined navigation target carried when a notification is activated.
+    /// </summary>
+    public static readonly BindableProperty NotificationActionProperty =
+        BindableProperty.Create(nameof(NotificationAction), typeof(string), typeof(MessageListView), default(string));
+
+    /// <summary>
     /// Collection that owns the source messages and their filter, search, sort and group rules.
     /// </summary>
     public new MessageCollection? ItemsSource
     {
         get => (MessageCollection?)GetValue(ItemsSourceProperty);
         set => SetValue(ItemsSourceProperty, value);
+    }
+
+    /// <summary>
+    /// Gets or sets whether adding new messages should produce native notifications.
+    /// </summary>
+    public bool IsNotificationNewMessage
+    {
+        get => (bool)GetValue(IsNotificationNewMessageProperty);
+        set => SetValue(IsNotificationNewMessageProperty, value);
+    }
+
+    /// <summary>
+    /// Gets or sets the optional host-defined navigation target. Null means the notification has no app action.
+    /// </summary>
+    public string? NotificationAction
+    {
+        get => (string?)GetValue(NotificationActionProperty);
+        set => SetValue(NotificationActionProperty, value);
     }
 
     /// <summary>
@@ -167,6 +204,11 @@ public partial class MessageListView : MessageListViewBase
             Message, MessageFilterParametr, MessageSearchParametr, GroupMessageParametrs, MessageSortParametr,
             MessageFilterRule, MessageSearchRule, MessageGroupRule, MessageSortRule>? current)
     {
+        if (previous is not null)
+            previous.CollectionChanged -= SourceCollectionOnCollectionChanged;
+
+        CancelPendingNotifications();
+
         if (previous is not null && typeFilterRule is not null) previous.FilterRules.Remove(typeFilterRule);
 
         typeFilterRule = null;
@@ -183,6 +225,8 @@ public partial class MessageListView : MessageListViewBase
     /// </summary>
     protected override void OnItemsSourceReplaced()
     {
+        if (ItemsSource is not null) ItemsSource.CollectionChanged += SourceCollectionOnCollectionChanged;
+
         RefreshTypeMetadata();
         RenderTypeFilters();
         RenderSearchFieldIndicators();
@@ -215,6 +259,84 @@ public partial class MessageListView : MessageListViewBase
         }
 
         UpdateAppliedIndicators();
+    }
+
+    private void SourceCollectionOnCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
+    {
+        if (!IsNotificationNewMessage || e.Action != NotifyCollectionChangedAction.Add || e.NewItems is null) return;
+
+        CancellationTokenSource next = new();
+        CancellationTokenSource? previous;
+
+        lock (notificationSync)
+        {
+            foreach (object? item in e.NewItems)
+            {
+                if (item is Message message) pendingNotificationMessages.Add(message);
+            }
+
+            previous = notificationDebounce;
+            notificationDebounce = next;
+        }
+
+        previous?.Cancel();
+        previous?.Dispose();
+        _ = FlushPendingNotificationsAsync(next);
+    }
+
+    private async Task FlushPendingNotificationsAsync(CancellationTokenSource debounce)
+    {
+        try
+        {
+            await Task.Delay(TimeSpan.FromMilliseconds(450), debounce.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+
+        List<Message> messages;
+
+        lock (notificationSync)
+        {
+            if (!ReferenceEquals(notificationDebounce, debounce)) return;
+
+            notificationDebounce = null;
+            messages = pendingNotificationMessages.ToList();
+
+            pendingNotificationMessages.Clear();
+        }
+
+        debounce.Dispose();
+
+        if (!IsNotificationNewMessage || messages.Count == 0) return;
+
+        try
+        {
+            IMessageNotificationService service = MauiServiceProvider.GetRequiredService<IMessageNotificationService>();
+
+            await MainThread.InvokeOnMainThreadAsync(async () => await service.ShowAsync(messages, NotificationAction));
+        }
+        catch (Exception exception)
+        {
+            Debug.WriteLine($"MessageAgent notification failed: {exception}");
+        }
+    }
+
+    private void CancelPendingNotifications()
+    {
+        CancellationTokenSource? pending;
+
+        lock (notificationSync)
+        {
+            pending = notificationDebounce;
+            notificationDebounce = null;
+
+            pendingNotificationMessages.Clear();
+        }
+
+        pending?.Cancel();
+        pending?.Dispose();
     }
 
     private void RefreshTypeMetadata()
@@ -627,5 +749,4 @@ public partial class MessageListView : MessageListViewBase
             RightItems = rightSwipeItems
         };
     }
-
 }
