@@ -2,15 +2,21 @@ using Microsoft.Windows.AppNotifications;
 using Microsoft.Windows.AppNotifications.Builder;
 using MessageAgent.Services.Interfaces;
 using System.Diagnostics;
+using System.ComponentModel;
+using System.Runtime.InteropServices;
 using MessageAgent.Core.Models;
 using MessageAgent.Services.Models;
 using MessageAgent.Services.Factory;
 using MessageAgent.Platforms.Windows.NotificationRegistration;
+using MessageAgent.Platforms.Windows.NotificationRegistration.Models;
 
 namespace MessageAgent.Services;
 
 internal sealed class WindowsMessageNotificationService : IMessageNotificationService
 {
+    private const uint TokenQuery = 0x0008;
+    private const int TokenElevationInformation = 20;
+
     private static readonly object RegistrationLock = new();
     private static bool isRegistered;
     private static bool isShortcutInstalled;
@@ -31,6 +37,7 @@ internal sealed class WindowsMessageNotificationService : IMessageNotificationSe
     public Task<bool> RequestPermissionAsync(CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
+
         EnsureRegistered();
 
         return Task.FromResult(IsNotificationSettingEnabled());
@@ -47,9 +54,8 @@ internal sealed class WindowsMessageNotificationService : IMessageNotificationSe
     public Task<bool> ShowAsync(IEnumerable<Message> messages, string? launchTarget = null, CancellationToken cancellationToken = default)
     {
         MessageNotificationContent? content = MessageNotificationContentFactory.From(messages);
-        return content is null
-            ? Task.FromResult(false)
-            : ShowAsync(content.Title, content.Description, launchTarget, cancellationToken);
+
+        return content is null ? Task.FromResult(false) : ShowAsync(content.Title, content.Description, launchTarget, cancellationToken);
     }
 
     public Task<bool> ShowAsync(string title, string? description = null, string? launchTarget = null, CancellationToken cancellationToken = default)
@@ -74,11 +80,10 @@ internal sealed class WindowsMessageNotificationService : IMessageNotificationSe
         if (!string.IsNullOrWhiteSpace(launchTarget)) builder.AddArgument("target", launchTarget);
 
         AppNotification notification = builder.BuildNotification();
+
         manager.Show(notification);
 
-        WriteDiagnostic(
-            $"Show accepted. Setting='{manager.Setting}', AppUserModelId='{appUserModelId}', " +
-            $"LaunchTargetConfigured={!string.IsNullOrWhiteSpace(launchTarget)}, Title='{title}'.");
+        WriteDiagnostic($"Show accepted. Setting='{manager.Setting}', AppUserModelId='{appUserModelId}', LaunchTargetConfigured={!string.IsNullOrWhiteSpace(launchTarget)}, Title='{title}'.");
 
         return Task.FromResult(true);
     }
@@ -94,6 +99,8 @@ internal sealed class WindowsMessageNotificationService : IMessageNotificationSe
 
     private static void EnsureRegistered()
     {
+        EnsureNotRunningElevated();
+
         lock (RegistrationLock)
         {
             if (!isRegistered)
@@ -130,6 +137,34 @@ internal sealed class WindowsMessageNotificationService : IMessageNotificationSe
         }
     }
 
+    private static void EnsureNotRunningElevated()
+    {
+        if (!IsCurrentProcessElevated()) return;
+
+        const string message = "Нативные уведомления Windows недоступны, когда приложение запущено с повышенными правами (от имени администратора).";
+
+        WriteDiagnostic(message);
+
+        throw new InvalidOperationException(message);
+    }
+
+    private static bool IsCurrentProcessElevated()
+    {
+        if (!OpenProcessToken(GetCurrentProcess(), TokenQuery, out IntPtr tokenHandle)) throw new Win32Exception(Marshal.GetLastWin32Error(), "Не удалось определить уровень привилегий процесса.");
+
+        try
+        {
+            if (!GetTokenInformation(tokenHandle, TokenElevationInformation, out TokenElevation elevation, Marshal.SizeOf<TokenElevation>(), out _)) 
+                throw new Win32Exception(Marshal.GetLastWin32Error(), "Не удалось прочитать уровень привилегий процесса.");
+
+            return elevation.TokenIsElevated != 0;
+        }
+        finally
+        {
+            CloseHandle(tokenHandle);
+        }
+    }
+
     private static void WriteDiagnostic(string message)
     {
         try
@@ -137,10 +172,10 @@ internal sealed class WindowsMessageNotificationService : IMessageNotificationSe
             string directory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MessageAgent");
 
             Directory.CreateDirectory(directory);
+
             string path = Path.Combine(directory, "WindowsNotifications.log");
 
             File.AppendAllText(path, $"{DateTimeOffset.Now:O} {message}{Environment.NewLine}");
-
             Debug.WriteLine($"MessageAgent: {message}");
         }
         catch
@@ -148,4 +183,24 @@ internal sealed class WindowsMessageNotificationService : IMessageNotificationSe
             // Diagnostics must not interfere with notification delivery.
         }
     }
+
+    [DllImport("kernel32.dll")]
+    private static extern IntPtr GetCurrentProcess();
+
+    [DllImport("advapi32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool OpenProcessToken(IntPtr processHandle, uint desiredAccess, out IntPtr tokenHandle);
+
+    [DllImport("advapi32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetTokenInformation(
+        IntPtr tokenHandle, 
+        int tokenInformationClass, 
+        out TokenElevation tokenInformation,
+        int tokenInformationLength,
+        out int returnLength);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool CloseHandle(IntPtr handle);
 }
