@@ -3,9 +3,11 @@
 MessageAgent is a .NET MAUI notification component library built on top of [LottieAgent](../LottieAgentOfMAUI_NET10/README.md). It provides a compact interactive notification label, a details dialog, status badges, image attachments and Lottie-backed status values.
 ## Platform support
 
-The current project configuration targets **Windows only**: net10.0-windows10.0.19041.0 (minimum Windows version 10.0.17763.0). This is intentional for the current release because MessageAgent depends on LottieAgent, whose Skia/Skottie MAUI implementation is also configured for Windows only. The use of .NET MAUI APIs does not imply that Android, iOS or Mac Catalyst builds are currently supported.
+`MessageAgent.csproj` and its direct `LottieAgent` dependency target **Android** (`net10.0-android`, minimum API 21) and **Windows** (`net10.0-windows10.0.19041.0`, minimum Windows version 10.0.17763.0). iOS and Mac Catalyst are not part of this project's supported target-framework list.
 
-CollectionLib and ResourcesLib are configured for Android, iOS, Mac Catalyst and Windows, but that does not make the full MessageAgent dependency graph cross-platform. Expanding MessageAgent support requires first validating and multi-targeting LottieAgent and then running builds and UI checks on each target.
+On 29 November 2026, both target frameworks were built successfully with zero warnings and zero errors. A successful build establishes compile-time compatibility, not a full device-level UI validation. Runtime testing on physical Android devices and Windows remains necessary before treating every animation, notification activation path or platform service as production-verified.
+
+CollectionLib and ResourcesLib have wider target-framework declarations, but this does not automatically add iOS or Mac Catalyst support to MessageAgent's full dependency graph. Those platforms are not targeted by the current MessageAgent project.
 
 ## Register services
 
