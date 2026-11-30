@@ -1,5 +1,6 @@
 using System.Collections.Specialized;
 using System.ComponentModel;
+using CollectionLib.Enums;
 using CollectionLib.Collections;
 using CollectionLib.Controls;
 using MessageAgent.Core.Enums.Message;
@@ -13,7 +14,6 @@ using MessageAgent.Controls.Provider;
 using MessageAgent.Resources.ExtensionResources;
 using CollectionLib.Resources.ExtensionResources;
 using MessageAgent.Controls.Lists.Abstract;
-using CollectionLib.Enums;
 using MessageAgent.Services;
 using MessageAgent.Services.Interfaces;
 using System.Diagnostics;
@@ -102,13 +102,17 @@ public partial class MessageListView : MessageListViewBase
     public MessageListView()
     {
         InitializeComponent();
-        RegisterThemedBackgroundSurface(
-            TypeFiltersBorder,
-            MessageAgentResources.GetColor(MessageAgentResources.TypeFiltersSurfaceLightKey),
-            MessageAgentResources.GetColor(MessageAgentResources.TypeFiltersSurfaceDarkKey));
-        UpdateViewOptionStates();
+
         UpdateAppliedIndicators();
     }
+
+    /// <summary>
+    /// Creates a MessageAgent message from an exception and inserts it into the target list.
+    /// </summary>
+    /// <param name="exception">The exception to report.</param>
+    /// <param name="type">The visual/message category to use.</param>
+    /// <returns>The created message instance.</returns>
+    public Message AddException(Exception exception, MessageType type) => ItemsSource?.AddException(exception, type)!;
 
     /// <summary>
     /// Provides application-level image resource keys as fallbacks for shared list icons.
@@ -169,11 +173,6 @@ public partial class MessageListView : MessageListViewBase
     /// Opens the grouping options popup.
     /// </summary>
     protected override void OnGroupRequested() => ShowPopup(PopupKind.Group);
-
-    /// <summary>
-    /// Opens the view-mode options popup.
-    /// </summary>
-    protected override void OnViewRequested() => ShowPopup(PopupKind.View);
 
     /// <summary>
     /// Opens the search configuration popup.

@@ -1,4 +1,4 @@
-﻿using MessageAgent.Controls.Provider;
+using MessageAgent.Controls.Provider;
 using MessageAgent.Core.Enums.Link;
 using MessageAgent.Core.Models;
 using MessageAgent.Core.Models.Dialogs.Options;
@@ -53,6 +53,28 @@ namespace MessageAgent.Services.Extensions
             return await dialog!.Result;
         }
 
+        /// <summary>
+        /// Creates a list-ready message from an exception using the supplied message category.
+        /// The exception text is retained as the detailed description and links are extracted.
+        /// </summary>
+        /// <param name="exception">The exception to report.</param>
+        /// <param name="type">The MessageAgent category to apply.</param>
+        /// <returns>A populated, ready-to-add message.</returns>
+        public static Message CreateMessage(this MessageType type, Exception exception)
+        {
+            ArgumentNullException.ThrowIfNull(exception);
+            ArgumentNullException.ThrowIfNull(type);
+
+            return type.CreateMessage(exception.Message, exception.ToString());
+        }
+
+        /// <summary>
+        /// Creates a list-ready message from an title and description using the supplied message category.
+        /// </summary>
+        /// <param name="title">The title to report.</param>
+        /// <param name="description">The description to report.</param>
+        /// <param name="type">The MessageAgent category to apply.</param>
+        /// <returns>A populated, ready-to-add message.</returns>
         private static Message CreateMessage(this MessageType type, string title, string? description)
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(title);

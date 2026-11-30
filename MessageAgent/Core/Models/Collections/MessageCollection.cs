@@ -6,6 +6,7 @@ using MessageAgent.Core.Models.ExtentionKinds;
 using MessageAgent.Core.Models.Filtering;
 using MessageAgent.Core.Models.Grouping;
 using MessageAgent.Core.Models.SortRule;
+using MessageAgent.Services.Extensions;
 using SortLib.Enums;
 using System.Collections.ObjectModel;
 
@@ -41,6 +42,23 @@ public sealed class MessageCollection : CollectionViewCollection<
     /// </summary>
     /// <param name="messages">Initial messages to add to the collection.</param>
     public MessageCollection(IEnumerable<Message> messages) : base(messages, GetSortKey, MessageSortParametr.SortOrder, MatchesFilter, GetSearchValues, GetGroupKey) => InitializeDefaultSorting();
+
+    /// <summary>
+    /// Creates a MessageAgent message from an exception and inserts it into the target list.
+    /// </summary>
+    /// <param name="exception">The exception to report.</param>
+    /// <param name="type">The visual/message category to use.</param>
+    /// <returns>The created message instance.</returns>
+    public Message AddException(Exception exception, MessageType? type = null)
+    {
+        ArgumentNullException.ThrowIfNull(this);
+
+        Message message = (type ?? MessageType.Error).CreateMessage(exception);
+
+        this.Add(message);
+
+        return message;
+    }
 
     private void InitializeDefaultSorting() => SortRules.Add(new MessageSortRule(MessageSortParametr.DateAdded, SortType.Descending));
 
