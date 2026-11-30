@@ -49,13 +49,22 @@ public sealed class MessageCollection : CollectionViewCollection<
     /// <param name="exception">The exception to report.</param>
     /// <param name="type">The visual/message category to use.</param>
     /// <returns>The created message instance.</returns>
-    public Message AddException(Exception exception, MessageType? type = null)
+    public Message AddException(Exception exception, MessageType? type = null) => AddException(this, exception, type ?? MessageType.Error);
+
+    /// <summary>
+    /// Creates a MessageAgent entry from an exception and inserts it into the supplied collection.
+    /// </summary>
+    /// <param name="collection">The target message collection.</param>
+    /// <param name="exception">The exception to report.</param>
+    /// <param name="type">The MessageAgent category assigned to the message.</param>
+    /// <returns>The created and inserted message.</returns>
+    public static Message AddException(MessageCollection collection, Exception exception, MessageType type)
     {
-        ArgumentNullException.ThrowIfNull(this);
+        ArgumentNullException.ThrowIfNull(collection);
 
-        Message message = (type ?? MessageType.Error).CreateMessage(exception);
+        Message message = type.CreateMessage(exception);
 
-        this.Add(message);
+        collection.Add(message);
 
         return message;
     }
