@@ -1,3 +1,5 @@
+using CollectionLib.Resources.ExtensionResources;
+
 namespace MessageAgent.Resources.ExtensionResources;
 
 /// <summary>
@@ -7,9 +9,14 @@ namespace MessageAgent.Resources.ExtensionResources;
 public static class MessageAgentLottieKeys
 {
     /// <summary>
-    /// Resource key for the image-carousel navigation arrow.
+    /// Shared CollectionLib resource key for the image-carousel navigation arrow.
     /// </summary>
-    public const string Arrow = "MessageAgent.Lotties.Arrow";
+    public const string Arrow = CollectionListLottieKeys.Arrow;
+
+    /// <summary>
+    /// Legacy key accepted for existing application-level overrides.
+    /// </summary>
+    public const string LegacyArrow = "MessageAgent.Lotties.Arrow";
 
     /// <summary>
     /// Legacy key for the shared close animation. MessageListView checks this key

@@ -119,7 +119,7 @@
         <Grid
             x:Name="OverlayLayer"
             IsVisible="{Binding IsRunning, Source={x:Reference Root}}"
-            InputTransparent="False"
+            InputTransparent="{Binding IsOverlayInputTransparent, Source={x:Reference Root}}"
             Padding="{Binding OverlayPadding, Source={x:Reference Root}}"
             BackgroundColor="{Binding OverlayColor, Source={x:Reference Root}}">
             <Border

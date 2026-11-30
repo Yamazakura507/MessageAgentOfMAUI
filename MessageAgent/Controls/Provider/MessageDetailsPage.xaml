@@ -174,7 +174,7 @@
                         <lottie:LottieView
                             x:Name="PreviousImageArrow"
                             Grid.Column="0"
-                            Source="{Binding ., Converter={StaticResource MessageAgentLottieSourceConverter}, ConverterParameter=MessageAgent.Lotties.Arrow}"
+                            Source="{Binding ., Converter={StaticResource MessageAgentLottieSourceConverter}, ConverterParameter=CollectionLib.Lotties.Arrow}"
                             WidthRequest="64" HeightRequest="64"
                             HorizontalOptions="Center" VerticalOptions="Center"
                             IsPlaying="False" IsLooping="False"
@@ -207,7 +207,7 @@
                         <lottie:LottieView
                             x:Name="NextImageArrow"
                             Grid.Column="2"
-                            Source="{Binding ., Converter={StaticResource MessageAgentLottieSourceConverter}, ConverterParameter=MessageAgent.Lotties.Arrow}"
+                            Source="{Binding ., Converter={StaticResource MessageAgentLottieSourceConverter}, ConverterParameter=CollectionLib.Lotties.Arrow}"
                             WidthRequest="64" HeightRequest="64"
                             HorizontalOptions="Center" VerticalOptions="Center"
                             IsPlaying="False" IsLooping="False"

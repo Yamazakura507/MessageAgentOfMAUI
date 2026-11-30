@@ -17,13 +17,6 @@
     <x:String x:Key="MessageAgent.Images.CaptchaDragVertical">captcha_drag_vertical.png</x:String>
 
     <resourceSettings:LottieResourceSettings
-        x:Key="MessageAgent.Lotties.Arrow"
-        Source="Lotties/arrow.json"
-        RestingProgress="0.6622"
-        Speed="1.25"
-        IsReversed="False" />
-
-    <resourceSettings:LottieResourceSettings
         x:Key="MessageAgent.Lotties.More"
         Source="Lotties/more_point.json"
         RestingProgress="0"

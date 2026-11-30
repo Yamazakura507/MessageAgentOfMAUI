@@ -23,18 +23,6 @@ public partial class LoadingView : ContentView, IDisposable
     private readonly ObservableCollection<LoadingActionState> visibleActionStates = new();
     private readonly Dictionary<LoadingActionState, int> sortProgressBuckets = new();
     private readonly Dictionary<LottieView, StatusAnimationViewRegistration> statusAnimationViews = new(ReferenceEqualityComparer.Instance);
-
-    private sealed class StatusAnimationViewRegistration
-    {
-        public bool IsPopup { get; }
-        public LoadingActionState? State { get; set; }
-        public bool IsActive { get; set; }
-
-        public StatusAnimationViewRegistration(bool isPopup)
-        {
-            IsPopup = isPopup;
-        }
-    }
     private CancellationTokenSource? executionSource;
     private bool isActionListRefreshQueued;
     private TimeSpan lastExecutionTime;
@@ -117,8 +105,11 @@ public partial class LoadingView : ContentView, IDisposable
         set
         {
             int normalized = Math.Max(1, value);
+
             if (maxVisibleTasks == normalized) return;
+
             maxVisibleTasks = normalized;
+
             OnPropertyChanged();
             OnPropertyChanged(nameof(HasOverflowActions));
             OnPropertyChanged(nameof(VisibleListHeight));
@@ -135,7 +126,9 @@ public partial class LoadingView : ContentView, IDisposable
         set
         {
             if (sortProgress == value) return;
+
             sortProgress = value;
+
             OnPropertyChanged();
             RefreshActionLists();
         }
@@ -150,7 +143,9 @@ public partial class LoadingView : ContentView, IDisposable
         private set
         {
             if (isActionPopupVisible == value) return;
+
             isActionPopupVisible = value;
+
             OnPropertyChanged();
             RefreshStatusAnimationViews();
         }
@@ -166,7 +161,9 @@ public partial class LoadingView : ContentView, IDisposable
         set
         {
             if (isShowProgress == value) return;
+
             isShowProgress = value;
+
             OnPropertyChanged();
         }
     }
@@ -339,6 +336,23 @@ public partial class LoadingView : ContentView, IDisposable
     /// <summary>
     /// Identifies the view hosted beneath the loading overlay.
     /// </summary>
+    /// <summary>Identifies the bindable property controlling overlay input transparency.</summary>
+    public static readonly BindableProperty IsOverlayInputTransparentProperty =
+        BindableProperty.Create(nameof(IsOverlayInputTransparent), typeof(bool), typeof(LoadingView), false);
+
+    /// <summary>
+    /// Gets or sets whether input passes through the loading overlay.
+    /// </summary>
+    public bool IsOverlayInputTransparent
+    {
+        get => (bool)GetValue(IsOverlayInputTransparentProperty);
+        set => SetValue(IsOverlayInputTransparentProperty, value);
+    }
+
+    /// <summary>
+    /// Gets or sets whether hosted controls remain enabled while this overlay is active.
+    /// </summary>
+    public bool IsInteractionPassthrough { get; set; }
     public static readonly BindableProperty HostContentProperty = BindableProperty.Create(
         nameof(HostContent),
         typeof(View),
@@ -627,8 +641,11 @@ public partial class LoadingView : ContentView, IDisposable
 
                 RefreshActionLists();
                 HideHostedButtonText();
-                DisableHostedVisualTree();
+
+                if (!IsInteractionPassthrough) DisableHostedVisualTree();
+
                 ToolTipHelper.SetText(Animation, currentActionDescription);
+
                 OverlayLayer.BackgroundColor = OverlayColor;
                 LoadingPanel.BackgroundColor = SurfaceColor;
                 LoadingPanel.Stroke = SurfaceStrokeColor;

@@ -1,3 +1,5 @@
+using CollectionLib.Resources;
+using CollectionLib.Resources.ExtensionResources;
 using LottieAgent.Interfaces;
 using LottieAgent.Models;
 using MessageAgent.Controls.Provider.Abstract;
@@ -66,13 +68,14 @@ public partial class MessageDetailsPage : AnimatedModalPage
         ShowReadState = showReadState;
 
         LottieResourceSettings arrowSettings = LottieResourceResolver.GetSettings(
-            MessageAgentLottieKeys.Arrow,
-            defaultResources: DefaultResourceDictionary.Instance,
+            CollectionListLottieKeys.Arrow,
+            defaultResources: CollectionListDefaultResourceDictionary.Instance,
             defaultRestingProgress: 0.6622d,
-            defaultModifiers: new LottieModifierCollection().SetColor("Stroke 1", DialogAccentColor),
             defaultSpeed: 1.25d,
+            defaultModifiers: new LottieModifierCollection().SetColor("Stroke 1", DialogAccentColor),
+            applicationResourceKeys: new[] { CollectionListLottieKeys.Arrow, MessageAgentLottieKeys.LegacyArrow },
+            defaultResourceKeys: new[] { CollectionListLottieKeys.Arrow },
             mergeModifiers: MessageAgentLottieModifiers.Merge);
-
         LottieResourceSettings closeSettings = MessageAgentLottieSettingsFactory.GetCloseSettings(message.Type.GetAccentContent());
         LottieResourceSettings headerCloseSettings = MessageAgentLottieSettingsFactory.GetCloseSettings(DialogAccentColor);
 

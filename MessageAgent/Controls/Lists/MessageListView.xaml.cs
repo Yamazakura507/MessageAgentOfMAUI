@@ -17,6 +17,10 @@ using MessageAgent.Controls.Lists.Abstract;
 using MessageAgent.Services;
 using MessageAgent.Services.Interfaces;
 using System.Diagnostics;
+using MessageAgent.Controls.Loading;
+using MessageAgent.Core.Models.Loading;
+using MessageAgent.Core.Enums.Loading;
+using CollectionLib.Events;
 
 namespace MessageAgent.Controls.Lists;
 
@@ -29,6 +33,7 @@ public partial class MessageListView : MessageListViewBase
 
     private readonly HashSet<string> selectedTypeNames = new(StringComparer.OrdinalIgnoreCase);
     private List<(MessageType Type, int Count)> availableTypes = [];
+    private readonly Dictionary<string, (MessageType Type, int Count)> typeCounts = new(StringComparer.OrdinalIgnoreCase);
     private MessageFilterRule? typeFilterRule;
     private bool hasInitializedTypes;
     private string statusFilterText = string.Empty;
@@ -36,6 +41,11 @@ public partial class MessageListView : MessageListViewBase
     private readonly object notificationSync = new();
     private readonly List<Message> pendingNotificationMessages = [];
     private CancellationTokenSource? notificationDebounce;
+    private LoadingView? inlineLoadingView;
+    private readonly HashSet<long> activeCollectionOperations = [];
+    private TaskCompletionSource? collectionLoadingCompletion;
+    private bool inlineLoadingRunnerActive;
+    private string inlineLoadingDescription = "Обновление списка";
 
     /// <summary>
     /// Identifies the <see cref="ItemsSource"/> bindable property.
@@ -102,6 +112,14 @@ public partial class MessageListView : MessageListViewBase
     public MessageListView()
     {
         InitializeComponent();
+
+        if (Content is View hostContent)
+        {
+            inlineLoadingView = LoadingView.Wrap(hostContent);
+            inlineLoadingView.IsOverlayInputTransparent = true;
+            inlineLoadingView.IsInteractionPassthrough = true;
+            Content = inlineLoadingView;
+        }
 
         UpdateAppliedIndicators();
     }
@@ -204,7 +222,10 @@ public partial class MessageListView : MessageListViewBase
             MessageFilterRule, MessageSearchRule, MessageGroupRule, MessageSortRule>? current)
     {
         if (previous is not null)
+        {
             previous.CollectionChanged -= SourceCollectionOnCollectionChanged;
+            previous.LoadingAction -= CollectionLoadingActionOnChanged;
+        }
 
         CancelPendingNotifications();
 
@@ -224,7 +245,11 @@ public partial class MessageListView : MessageListViewBase
     /// </summary>
     protected override void OnItemsSourceReplaced()
     {
-        if (ItemsSource is not null) ItemsSource.CollectionChanged += SourceCollectionOnCollectionChanged;
+        if (ItemsSource is not null)
+        {
+            ItemsSource.CollectionChanged += SourceCollectionOnCollectionChanged;
+            ItemsSource.LoadingAction += CollectionLoadingActionOnChanged;
+        }
 
         RefreshTypeMetadata();
         RenderTypeFilters();
@@ -235,12 +260,7 @@ public partial class MessageListView : MessageListViewBase
     /// <summary>
     /// Refreshes the available message types and applied-filter indicators after the source collection changes.
     /// </summary>
-    protected override void OnSourceCollectionChanged()
-    {
-        RefreshTypeMetadata();
-        RenderTypeFilters();
-        UpdateAppliedIndicators();
-    }
+    protected override void OnSourceCollectionChanged() => UpdateAppliedIndicators();
 
     /// <summary>
     /// Updates type metadata and filter indicators when a source message property changes.
@@ -262,6 +282,8 @@ public partial class MessageListView : MessageListViewBase
 
     private void SourceCollectionOnCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
     {
+        UpdateTypeMetadataIncremental(e);
+
         if (!IsNotificationNewMessage || e.Action != NotifyCollectionChangedAction.Add || e.NewItems is null) return;
 
         CancellationTokenSource next = new();
@@ -280,6 +302,7 @@ public partial class MessageListView : MessageListViewBase
 
         previous?.Cancel();
         previous?.Dispose();
+
         _ = FlushPendingNotificationsAsync(next);
     }
 
@@ -338,21 +361,94 @@ public partial class MessageListView : MessageListViewBase
         pending?.Dispose();
     }
 
+
+    private void CollectionLoadingActionOnChanged(object? sender, CollectionLoadingActionEventArgs e)
+    {
+        void Update()
+        {
+            if (!e.IsCompleted)
+            {
+                activeCollectionOperations.Add(e.OperationId);
+
+                inlineLoadingDescription = e.Description;
+
+                EnsureInlineLoadingRunner();
+            }
+            else
+            {
+                activeCollectionOperations.Remove(e.OperationId);
+
+                if (activeCollectionOperations.Count == 0) collectionLoadingCompletion?.TrySetResult();
+            }
+        }
+
+        if (MainThread.IsMainThread) Update();
+        else MainThread.BeginInvokeOnMainThread(Update);
+    }
+
+    private void EnsureInlineLoadingRunner()
+    {
+        if (inlineLoadingView is null || inlineLoadingRunnerActive || activeCollectionOperations.Count == 0) return;
+
+        inlineLoadingRunnerActive = true;
+        TaskCompletionSource completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        collectionLoadingCompletion = completion;
+
+        _ = RunInlineLoadingAsync(completion, inlineLoadingDescription);
+    }
+
+    private async Task RunInlineLoadingAsync(TaskCompletionSource completion, string description)
+    {
+        try
+        {
+            await inlineLoadingView!.ExecuteAsync(
+                new[] { new LoadingAction(token => completion.Task.WaitAsync(token), description) },
+                executionMode: LoadingExecutionMode.Sequential);
+        }
+        catch (Exception exception)
+        {
+            Debug.WriteLine($"MessageListView inline loading overlay failed: {exception}");
+        }
+        finally
+        {
+            await MainThread.InvokeOnMainThreadAsync(() =>
+            {
+                inlineLoadingRunnerActive = false;
+
+                if (ReferenceEquals(collectionLoadingCompletion, completion)) collectionLoadingCompletion = null;
+                if (activeCollectionOperations.Count > 0) EnsureInlineLoadingRunner();
+            });
+        }
+    }
     private void RefreshTypeMetadata()
     {
-        List<(MessageType Type, int Count)> previousTypes = availableTypes;
-        bool hadAllSelected = previousTypes.Count > 0 && selectedTypeNames.SetEquals(previousTypes.Select(item => item.Type.Name));
+        bool hadAllSelected = typeCounts.Count > 0 && selectedTypeNames.SetEquals(typeCounts.Keys);
 
-        availableTypes = ItemsSource is null
-            ? []
-            : ItemsSource
-                .GroupBy(message => message.Type.Name, StringComparer.OrdinalIgnoreCase)
-                .Select(group => (group.First().Type, group.Count()))
-                .OrderBy(item => item.Type.DisplayName ?? item.Type.Name, StringComparer.CurrentCultureIgnoreCase)
-                .ToList();
+        typeCounts.Clear();
 
-        HashSet<string> availableNames = new(availableTypes.Select(item => item.Type.Name), StringComparer.OrdinalIgnoreCase);
+        if (ItemsSource is not null)
+        {
+            foreach (Message message in ItemsSource)
+            {
+                string name = message.Type.Name;
 
+                if (typeCounts.TryGetValue(name, out (MessageType Type, int Count) current))
+                    typeCounts[name] = (current.Type, current.Count + 1);
+                else
+                    typeCounts.Add(name, (message.Type, 1));
+            }
+        }
+
+        availableTypes = typeCounts.Values
+            .OrderBy(item => item.Type.DisplayName ?? item.Type.Name, StringComparer.CurrentCultureIgnoreCase)
+            .ToList();
+
+        NormalizeTypeSelection(hadAllSelected);
+        ApplyTypeFilter();
+    }
+
+    private void NormalizeTypeSelection(bool hadAllSelected)
+    {
         if (!hasInitializedTypes || hadAllSelected)
         {
             selectedTypeNames.Clear();
@@ -360,13 +456,63 @@ public partial class MessageListView : MessageListViewBase
             foreach ((MessageType type, _) in availableTypes) selectedTypeNames.Add(type.Name);
 
             hasInitializedTypes = true;
-        }
-        else
-        {
-            selectedTypeNames.RemoveWhere(name => !availableNames.Contains(name));
+
+            return;
         }
 
+        selectedTypeNames.RemoveWhere(name => !typeCounts.ContainsKey(name));
+    }
+
+    private void UpdateTypeMetadataIncremental(NotifyCollectionChangedEventArgs e)
+    {
+        if (e.Action == NotifyCollectionChangedAction.Reset)
+        {
+            RefreshTypeMetadata();
+            RenderTypeFilters();
+            UpdateAppliedIndicators();
+
+            return;
+        }
+
+        if (e.Action == NotifyCollectionChangedAction.Move) return;
+
+        bool hadAllSelected = typeCounts.Count > 0 && selectedTypeNames.SetEquals(typeCounts.Keys);
+
+        void ApplyDelta(System.Collections.IList? items, int delta)
+        {
+            if (items is null) return;
+
+            foreach (object? value in items)
+            {
+                if (value is not Message message) continue;
+
+                string name = message.Type.Name;
+
+                if (typeCounts.TryGetValue(name, out (MessageType Type, int Count) current))
+                {
+                    int nextCount = current.Count + delta;
+
+                    if (nextCount <= 0) typeCounts.Remove(name);
+                    else typeCounts[name] = (current.Type, nextCount);
+                }
+                else if (delta > 0)
+                {
+                    typeCounts.Add(name, (message.Type, delta));
+                }
+            }
+        }
+
+        ApplyDelta(e.OldItems, -1);
+        ApplyDelta(e.NewItems, 1);
+
+        availableTypes = typeCounts.Values
+            .OrderBy(item => item.Type.DisplayName ?? item.Type.Name, StringComparer.CurrentCultureIgnoreCase)
+            .ToList();
+
+        NormalizeTypeSelection(hadAllSelected);
         ApplyTypeFilter();
+        RenderTypeFilters();
+        UpdateAppliedIndicators();
     }
 
     private bool AreAllTypesSelected() =>
