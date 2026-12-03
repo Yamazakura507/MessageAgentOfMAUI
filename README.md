@@ -5,7 +5,7 @@ MessageAgent is a .NET MAUI notification component library built on top of [Lott
 
 `MessageAgent.csproj` and its direct `LottieAgent` dependency target **Android** (`net10.0-android`, minimum API 21) and **Windows** (`net10.0-windows10.0.19041.0`, minimum Windows version 10.0.17763.0). iOS and Mac Catalyst are not part of this project's supported target-framework list.
 
-On 29 November 2026, both target frameworks were built successfully with zero warnings and zero errors. A successful build establishes compile-time compatibility, not a full device-level UI validation. Runtime testing on physical Android devices and Windows remains necessary before treating every animation, notification activation path or platform service as production-verified.
+On 3 December 2026, the consuming `TestMauiApp` built for Windows with zero warnings and zero errors. The Android target also built with zero warnings and zero errors when the repository was mapped to a short drive path (`X:`) to avoid a Windows extended-path issue in AAPT2. `MessageAgent` compiled as a project dependency for both targets. A successful build establishes compile-time compatibility, not full device-level UI validation. Runtime testing on a physical Android device remains outstanding.
 
 CollectionLib and ResourcesLib have wider target-framework declarations, but this does not automatically add iOS or Mac Catalyst support to MessageAgent's full dependency graph. Those platforms are not targeted by the current MessageAgent project.
 
@@ -376,7 +376,7 @@ Relative local paths are resolved against `FileSystem.AppDataDirectory`. Absolut
 
 `MessageCollection`, `StatusCollection` and `MessageLinksCollection` sort their contents automatically. With no explicit rules, each collection sorts ascending by `SortOrder`. Updating a sortable property or a rule reapplies the collection order and raises the normal observable-collection notifications.
 
-Each collection has its own enum for `SortParametr`: `MessageSortParametr`, `StatusSortParametr` and `MessageLinkSortParametr`. A rule also specifies `SortType` (`Ascending` or `Descending`) and `SortKind` (`Bubble`, `Selection`, `Insertion`, `Quick`, `Merge` or `Heap`). When multiple rules are present, the first rule is the primary key and subsequent rules break ties. Sort algorithms live in the independent `SortLib` project.
+Each collection has its own enum for `SortParametr`: `MessageSortParametr`, `StatusSortParametr` and `MessageLinkSortParametr`. A rule also specifies `SortType` (`Ascending` or `Descending`) and `SortKind`. The default is `Auto`: up to 16 items it uses insertion sort; 17–512 items use merge sort; above 512 items it uses .NET `Array.Sort` with stable index tie-breaking. The thresholds were measured with the repository's `SortLib.Benchmarks` harness on integer keys, string keys and multi-key rules under .NET 10.0.15; see the benchmark results shipped with that project. Developers may explicitly set `Bubble`, `Selection`, `Insertion`, `Quick`, `Merge` or `Heap`; an explicit choice is preserved at every collection size. The list's user sorting context configures sort keys and direction, but does not expose the algorithm selector. When multiple rules are present, the first rule is the primary key and subsequent rules break ties. Sort algorithms live in the independent `SortLib` project.
 
 `MessageCollection` contains `Message` instances and keeps them sorted by `Message.SortOrder` by default. Its `MessageSortParametr` enum also supports sorting by `Id`, `Title`, `Type` (the stable type name), `Description`, `IsImportant`, `IsRead`, `StatusCount`, `ImageCount` and `LinkCount`. Changes to a message or to one of its observable child collections automatically trigger sorting again.
 
@@ -387,6 +387,29 @@ Each collection has its own enum for `SortParametr`: `MessageSortParametr`, `Sta
 ## Message list control
 
 `MessageListViewBase` is the typed MessageAgent adapter over `CollectionListView<T...>`. It binds `MessageCollection` to the message filter/search/group/sort enums and rule types, and provides the message-specific parameter names and value formatters. `MessageListView` contains only the message-specific type strip, type/status filter extensions, the `MessageProvider` item factory and message delete/swipe actions. The shared toolbar, search, sort, filter, group rendering, popup lifecycle, collection subscriptions, item-view cache and background handling live in CollectionLib.
+
+The message list viewport is transparent and has no outer border. Its inline loading overlay is configured to stretch the selected Lottie composition across the host element and hide action captions. Other `LoadingView` instances retain the default centered, aspect-ratio-preserving animation fit.
+
+### LoadingView animation fitting
+
+`LoadingView.AnimationFitMode` controls how the main loading animation fills the available animation host:
+
+| Value | Behavior |
+|---|---|
+| `Centered` | Preserves the Lottie composition aspect ratio and centers the animation. This is the default and keeps the previous behavior. |
+| `StretchToFill` | Fills the full available host width and height; the composition may be stretched. |
+
+`LoadingView.ShowStatus` controls the action captions and progress rows below the main animation. Set it to `false` to hide them. For an embedded overlay, for example:
+
+~~~csharp
+LoadingView loading = LoadingView.Wrap(content);
+loading.ShowBackdrop = false;
+loading.ShowSurface = false;
+loading.AnimationFitMode = LoadingAnimationFitMode.StretchToFill;
+loading.ShowStatus = false;
+~~~
+
+The fit mode is applied to both the built-in animation and an externally supplied `LottieView`. Changing it while the overlay is active recalculates the animation bounds.
 
 Configure sorting and multi-level grouping together in XAML:
 

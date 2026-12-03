@@ -104,8 +104,12 @@ public abstract class MessageListViewBase : CollectionListView<
         SortKind.Quick => "Быстрая",
         SortKind.Merge => "Слиянием",
         SortKind.Heap => "Пирамидальная",
+        SortKind.Auto => "Автоматически",
         _ => kind.ToString()
     };
+
+    /// <inheritdoc />
+    protected override bool IsSortAlgorithmSelectionEnabled => false;
 
     private static string GetFilterParameterName(MessageFilterParametr parameter) => parameter switch
     {

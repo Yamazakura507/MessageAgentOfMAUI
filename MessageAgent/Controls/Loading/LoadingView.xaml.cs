@@ -16,6 +16,11 @@ namespace MessageAgent.Controls.Loading;
 /// </summary>
 public partial class LoadingView : ContentView, IDisposable
 {
+    private const string DefaultAnimationSource = "Lotties/loading.json";
+    private static readonly Lazy<Task<string>> defaultAnimationJson = new(
+        () => new LottieJsonLoader().LoadAsync(DefaultAnimationSource).AsTask(),
+        LazyThreadSafetyMode.ExecutionAndPublication);
+
     private readonly Stopwatch stopwatch = new();
     private readonly Dictionary<VisualElement, bool> originalEnabledStates = new(ReferenceEqualityComparer.Instance);
     private readonly ObservableCollection<LoadingActionState> actionStates = new();
@@ -54,6 +59,7 @@ public partial class LoadingView : ContentView, IDisposable
     private LayoutOptions externalPreviousVerticalOptions;
     private Thickness externalPreviousMargin;
     private double animationAspectRatio = 1d;
+    private LoadingAnimationFitMode animationFitMode = LoadingAnimationFitMode.Centered;
     private LoadingStatus status = LoadingStatus.Pending;
 
     /// <summary>
@@ -203,6 +209,27 @@ public partial class LoadingView : ContentView, IDisposable
     }
 
     /// <summary>
+    /// Gets or sets how the animation is fitted into the available animation host.
+    /// The default <see cref="LoadingAnimationFitMode.Centered"/> preserves its aspect ratio.
+    /// </summary>
+    public LoadingAnimationFitMode AnimationFitMode
+    {
+        get => animationFitMode;
+        set
+        {
+            if (animationFitMode == value) return;
+            if (!Enum.IsDefined(value)) throw new ArgumentOutOfRangeException(nameof(value));
+
+            animationFitMode = value;
+
+            OnPropertyChanged();
+
+            if (activeExternalView is not null) FitAnimation(activeExternalView);
+            else ApplyAnimationAspectRatio();
+        }
+    }
+
+    /// <summary>
     /// Gets the accent color inferred from the active Lottie animation.
     /// </summary>
     public Color AccentColor { get; private set; } = MessageAgentResources.GetColor(MessageAgentColorKeys.LoadingAccent);
@@ -255,6 +282,8 @@ public partial class LoadingView : ContentView, IDisposable
             OnPropertyChanged(nameof(SurfaceStrokeThickness));
             OnPropertyChanged(nameof(PanelHorizontalOptions));
             OnPropertyChanged(nameof(PanelVerticalOptions));
+            OnPropertyChanged(nameof(PanelMaximumWidthRequest));
+            OnPropertyChanged(nameof(PanelMaximumHeightRequest));
         }
     }
 
@@ -317,6 +346,16 @@ public partial class LoadingView : ContentView, IDisposable
     public LayoutOptions PanelVerticalOptions => ShowSurface ? LayoutOptions.Center : LayoutOptions.Fill;
 
     /// <summary>
+    /// Gets the maximum width applied to the loading panel. Embedded overlays have no width limit.
+    /// </summary>
+    public double PanelMaximumWidthRequest => ShowSurface ? 360d : double.PositiveInfinity;
+
+    /// <summary>
+    /// Gets the maximum height applied to the loading panel. Embedded overlays have no height limit.
+    /// </summary>
+    public double PanelMaximumHeightRequest => ShowSurface ? 340d : double.PositiveInfinity;
+
+    /// <summary>
     /// Gets whether the status caption is visible.
     /// </summary>
     public bool IsStatusVisible => ShowStatus;
@@ -353,6 +392,10 @@ public partial class LoadingView : ContentView, IDisposable
     /// Gets or sets whether hosted controls remain enabled while this overlay is active.
     /// </summary>
     public bool IsInteractionPassthrough { get; set; }
+
+    /// <summary>
+    /// Identifies the bindable property that hosts the content covered by the loading overlay.
+    /// </summary>
     public static readonly BindableProperty HostContentProperty = BindableProperty.Create(
         nameof(HostContent),
         typeof(View),
@@ -369,6 +412,7 @@ public partial class LoadingView : ContentView, IDisposable
 
         Animation.PropertyChanged += AnimationOnPropertyChanged;
         Animation.AnimationLoaded += AnimationOnLoaded;
+        _ = PreloadDefaultAnimationAsync();
         SizeChanged += LoadingViewOnSizeChanged;
         AnimationHost.SizeChanged += AnimationHostOnSizeChanged;
     }
@@ -615,13 +659,13 @@ public partial class LoadingView : ContentView, IDisposable
                 IsRunning = true;
                 IsActionPopupVisible = false;
 
-                foreach (LoadingActionState previousState in ActionStates)
-                    previousState.PropertyChanged -= ActionStateOnPropertyChanged;
+                foreach (LoadingActionState previousState in ActionStates) previousState.PropertyChanged -= ActionStateOnPropertyChanged;
 
                 ActionStates.Clear();
                 sortedActionStates.Clear();
                 visibleActionStates.Clear();
                 sortProgressBuckets.Clear();
+
                 isActionListRefreshQueued = false;
 
                 for (int index = 0; index < states.Length; index++)
@@ -656,6 +700,8 @@ public partial class LoadingView : ContentView, IDisposable
             linked.Token.ThrowIfCancellationRequested();
 
             await ConfigureAnimationAsync(selected, linked.Token);
+            await MainThread.InvokeOnMainThreadAsync(EnsureAnimationPlaying);
+            await Task.Delay(TimeSpan.FromMilliseconds(50), linked.Token);
 
             if (executionMode == LoadingExecutionMode.Sequential)
             {
@@ -713,20 +759,15 @@ public partial class LoadingView : ContentView, IDisposable
             lastExecutionTime = stopwatch.Elapsed;
 
             await WaitForVisibleStatusAnimationsAsync();
-
             await MainThread.InvokeOnMainThreadAsync(() =>
             {
                 RestoreExternalAnimationView();
-
                 Animation.Stop();
-
                 ToolTipHelper.SetText(Animation, null);
-
                 RestoreHostedVisualTree();
                 RestoreHostedButtonText();
 
                 IsActionPopupVisible = false;
-
                 IsRunning = false;
 
                 OnPropertyChanged(nameof(LastExecutionTime));
@@ -738,9 +779,20 @@ public partial class LoadingView : ContentView, IDisposable
         return new LoadingResult(Status, lastExecutionTime, failure);
     }
 
-    private void StatusAnimationOnLoaded(object? sender, EventArgs e) => RegisterStatusAnimationView(sender, isPopup: false);
+    private void StatusAnimationOnLoaded(object? sender, EventArgs e) =>
+        RegisterStatusAnimationView(sender, IsPopupStatusAnimationView(sender));
 
-    private void PopupStatusAnimationOnLoaded(object? sender, EventArgs e) => RegisterStatusAnimationView(sender, isPopup: true);
+    private bool IsPopupStatusAnimationView(object? sender)
+    {
+        if (sender is not Element element) return false;
+
+        for (Element? current = element; current is not null; current = current.Parent)
+        {
+            if (ReferenceEquals(current, ActionPopupLayer)) return true;
+        }
+
+        return false;
+    }
 
     private void RegisterStatusAnimationView(object? sender, bool isPopup)
     {
@@ -753,12 +805,9 @@ public partial class LoadingView : ContentView, IDisposable
 
     private void StatusAnimationOnUnloaded(object? sender, EventArgs e) => UnregisterStatusAnimationView(sender);
 
-    private void PopupStatusAnimationOnUnloaded(object? sender, EventArgs e) => UnregisterStatusAnimationView(sender);
-
     private void UnregisterStatusAnimationView(object? sender)
     {
-        if (sender is not LottieView view
-            || !statusAnimationViews.Remove(view, out StatusAnimationViewRegistration? registration)) return;
+        if (sender is not LottieView view || !statusAnimationViews.Remove(view, out StatusAnimationViewRegistration? registration)) return;
 
         view.IsPlaying = false;
 
@@ -767,8 +816,6 @@ public partial class LoadingView : ContentView, IDisposable
 
     private void StatusAnimationOnBindingContextChanged(object? sender, EventArgs e) => RefreshStatusAnimationView(sender);
 
-    private void PopupStatusAnimationOnBindingContextChanged(object? sender, EventArgs e) => RefreshStatusAnimationView(sender);
-
     private void RefreshStatusAnimationViews()
     {
         foreach (LottieView view in statusAnimationViews.Keys.ToArray()) RefreshStatusAnimationView(view);
@@ -776,8 +823,7 @@ public partial class LoadingView : ContentView, IDisposable
 
     private void RefreshStatusAnimationView(object? sender)
     {
-        if (sender is not LottieView view
-            || !statusAnimationViews.TryGetValue(view, out StatusAnimationViewRegistration? registration)) return;
+        if (sender is not LottieView view || !statusAnimationViews.TryGetValue(view, out StatusAnimationViewRegistration? registration)) return;
 
         LoadingActionState? nextState = view.BindingContext as LoadingActionState;
         bool shouldBeActive = IsRunning && ShowStatus && (!registration.IsPopup || IsActionPopupVisible) && nextState is not null;
@@ -793,8 +839,6 @@ public partial class LoadingView : ContentView, IDisposable
     }
 
     private void StatusAnimationOnCompleted(object? sender, EventArgs e) => MarkStatusAnimationCompleted(sender);
-
-    private void PopupStatusAnimationOnCompleted(object? sender, EventArgs e) => MarkStatusAnimationCompleted(sender);
 
     private void MarkStatusAnimationCompleted(object? sender)
     {
@@ -858,7 +902,6 @@ public partial class LoadingView : ContentView, IDisposable
 
             return;
         }
-
         if (e.PropertyName == nameof(LoadingActionState.Status))
         {
             ResetStatusAnimationViews(state);
@@ -866,7 +909,6 @@ public partial class LoadingView : ContentView, IDisposable
 
             return;
         }
-
         if (e.PropertyName == nameof(LoadingActionState.FinishedAt)) QueueActionListRefresh();
     }
 
@@ -876,8 +918,7 @@ public partial class LoadingView : ContentView, IDisposable
         {
             foreach (LottieView view in statusAnimationViews.Keys.ToArray())
             {
-                if (ReferenceEquals(view.BindingContext, state))
-                    view.Progress = 0d;
+                if (ReferenceEquals(view.BindingContext, state)) view.Progress = 0d;
             }
         }
 
@@ -1186,7 +1227,7 @@ public partial class LoadingView : ContentView, IDisposable
             return;
         }
 
-        string json = selected.RawJson ?? await new LottieJsonLoader().LoadAsync(selected.Source!, cancellationToken);
+        string json = selected.RawJson ?? await LoadAnimationJsonAsync(selected.Source!, cancellationToken);
 
         cancellationToken.ThrowIfCancellationRequested();
 
@@ -1245,6 +1286,13 @@ public partial class LoadingView : ContentView, IDisposable
 
     private void ApplyAnimationAspectRatio()
     {
+        if (AnimationFitMode == LoadingAnimationFitMode.StretchToFill)
+        {
+            FitAnimation(Animation);
+
+            return;
+        }
+
         if (animationAspectRatio <= 0) return;
 
         FitAnimation(Animation);
@@ -1264,6 +1312,19 @@ public partial class LoadingView : ContentView, IDisposable
 
     private void FitAnimation(LottieView view)
     {
+        view.Margin = Thickness.Zero;
+
+        if (AnimationFitMode == LoadingAnimationFitMode.StretchToFill)
+        {
+            view.WidthRequest = -1d;
+            view.HeightRequest = -1d;
+            view.HorizontalOptions = LayoutOptions.Fill;
+            view.VerticalOptions = LayoutOptions.Fill;
+            view.Scale = 1d;
+
+            return;
+        }
+
         double availableWidth = AnimationHost.Width > 0 ? AnimationHost.Width : Width;
         double availableHeight = AnimationHost.Height > 0 ? AnimationHost.Height : Height;
 
@@ -1287,7 +1348,6 @@ public partial class LoadingView : ContentView, IDisposable
 
         view.HorizontalOptions = LayoutOptions.Center;
         view.VerticalOptions = LayoutOptions.Center;
-        view.Margin = Thickness.Zero;
         view.Scale = isButtonHost ? 1.5d : 1d;
 
         double fittedHeight = Math.Min(maxHeight, maxWidth / animationAspectRatio);
@@ -1360,7 +1420,6 @@ public partial class LoadingView : ContentView, IDisposable
         activeExternalView.Margin = externalPreviousMargin;
 
         Action? restore = restoreAnimationView;
-
         restoreAnimationView = null;
 
         restore?.Invoke();
@@ -1421,7 +1480,24 @@ public partial class LoadingView : ContentView, IDisposable
 
     private void AnimationOnLoaded(object? sender, EventArgs e)
     {
+        if (IsRunning && activeExternalView is null) EnsureAnimationPlaying();
         if (TrackDominantColor) UpdateDominantAccent();
+    }
+
+    private void EnsureAnimationPlaying()
+    {
+        if (!IsRunning) return;
+        if (activeExternalView is not null)
+        {
+            activeExternalView.IsLooping = true;
+            activeExternalView.IsPlaying = true;
+
+            return;
+        }
+
+        Animation.IsLooping = true;
+
+        if (!Animation.IsPlaying) Animation.Play();
     }
 
     /// <summary>
@@ -1462,5 +1538,39 @@ public partial class LoadingView : ContentView, IDisposable
         Animation.AnimationLoaded -= AnimationOnLoaded;
     }
 
-    private static LoadingAnimation CreateDefaultAnimation() => new("Lotties/loading.json", accentColor: MessageAgentResources.GetColor(MessageAgentColorKeys.LoadingAccent));
+    private static async Task PreloadDefaultAnimationAsync()
+    {
+        try
+        {
+            _ = await defaultAnimationJson.Value.ConfigureAwait(false);
+        }
+        catch (Exception exception)
+        {
+            Debug.WriteLine($"LoadingView default animation pre-load failed: {exception}");
+        }
+    }
+
+    private static async Task<string> LoadAnimationJsonAsync(string source, CancellationToken cancellationToken)
+    {
+        if (string.Equals(source, DefaultAnimationSource, StringComparison.Ordinal))
+        {
+            try
+            {
+                return await defaultAnimationJson.Value.WaitAsync(cancellationToken).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch
+            {
+                // Retry a failed cached load rather than retaining a faulted task forever.
+            }
+        }
+
+        return await new LottieJsonLoader().LoadAsync(source, cancellationToken).ConfigureAwait(false);
+    }
+
+    private static LoadingAnimation CreateDefaultAnimation() =>
+        new(DefaultAnimationSource, accentColor: MessageAgentResources.GetColor(MessageAgentColorKeys.LoadingAccent));
 }

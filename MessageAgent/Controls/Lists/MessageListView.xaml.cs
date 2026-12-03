@@ -116,6 +116,10 @@ public partial class MessageListView : MessageListViewBase
         if (Content is View hostContent)
         {
             inlineLoadingView = LoadingView.Wrap(hostContent);
+            inlineLoadingView.ShowBackdrop = false;
+            inlineLoadingView.ShowSurface = false;
+            inlineLoadingView.AnimationFitMode = LoadingAnimationFitMode.StretchToFill;
+            inlineLoadingView.ShowStatus = false;
             inlineLoadingView.IsOverlayInputTransparent = true;
             inlineLoadingView.IsInteractionPassthrough = true;
             Content = inlineLoadingView;

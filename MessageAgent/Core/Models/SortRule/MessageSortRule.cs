@@ -11,7 +11,7 @@ namespace MessageAgent.Core.Models.SortRule;
 public sealed class MessageSortRule : SortRule<MessageSortParametr>
 {
     /// <summary>
-    /// Initializes a message sort rule with default ascending merge sort settings.
+    /// Initializes a message sort rule with default ascending automatic sort settings.
     /// </summary>
     public MessageSortRule() { }
 
@@ -21,5 +21,5 @@ public sealed class MessageSortRule : SortRule<MessageSortParametr>
     public MessageSortRule(
         MessageSortParametr sortParametr,
         SortType sortType = SortType.Ascending,
-        SortKind sortKind = SortKind.Merge) : base(sortParametr, sortType, sortKind) { }
+        SortKind sortKind = SortKind.Auto) : base(sortParametr, sortType, sortKind) { }
 }

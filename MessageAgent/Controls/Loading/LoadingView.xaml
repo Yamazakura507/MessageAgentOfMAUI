@@ -61,51 +61,6 @@
                 </Grid>
             </DataTemplate>
 
-            <DataTemplate x:Key="PopupLoadingActionTemplate" x:DataType="models:LoadingActionState">
-                <Grid
-                    ColumnDefinitions="28,*,Auto"
-                    RowDefinitions="Auto,Auto"
-                    ColumnSpacing="7"
-                    RowSpacing="2"
-                    Padding="2,2">
-                    <lottie:LottieView
-                        Grid.RowSpan="2"
-                        Source="{Binding StatusAnimationSource}"
-                        IsLooping="{Binding StatusAnimationIsLooping}"
-                        Loaded="PopupStatusAnimationOnLoaded"
-                        Unloaded="PopupStatusAnimationOnUnloaded"
-                        BindingContextChanged="PopupStatusAnimationOnBindingContextChanged"
-                        AnimationCompleted="PopupStatusAnimationOnCompleted"
-                        WidthRequest="24"
-                        HeightRequest="24"
-                        HorizontalOptions="Center"
-                        VerticalOptions="Center"
-                        BackgroundColor="Transparent" />
-                    <Label
-                        Grid.Column="1"
-                        Text="{Binding Description}"
-                        TextColor="{Binding Source={x:Reference Root}, Path=StatusColor}"
-                        FontSize="13"
-                        LineBreakMode="TailTruncation"
-                        MaxLines="2"
-                        VerticalTextAlignment="Center" />
-                    <Label
-                        Grid.Column="2"
-                        Text="{Binding ProgressText}"
-                        TextColor="{Binding Source={x:Reference Root}, Path=StatusColor}"
-                        FontSize="12"
-                        IsVisible="{Binding IsShowProgress}"
-                        VerticalTextAlignment="Center" />
-                    <ProgressBar
-                        Grid.Row="1"
-                        Grid.Column="1"
-                        Grid.ColumnSpan="2"
-                        Progress="{Binding Progress}"
-                        ProgressColor="{Binding Source={x:Reference Root}, Path=AccentColor}"
-                        HeightRequest="4"
-                        IsVisible="{Binding IsShowProgress}" />
-                </Grid>
-            </DataTemplate>
         </ResourceDictionary>
     </ContentView.Resources>
 
@@ -125,8 +80,8 @@
             <Border
                 x:Name="LoadingPanel"
                 Padding="{Binding SurfacePadding, Source={x:Reference Root}}"
-                MaximumWidthRequest="360"
-                MaximumHeightRequest="340"
+                MaximumWidthRequest="{Binding PanelMaximumWidthRequest, Source={x:Reference Root}}"
+                MaximumHeightRequest="{Binding PanelMaximumHeightRequest, Source={x:Reference Root}}"
                 HorizontalOptions="{Binding PanelHorizontalOptions, Source={x:Reference Root}}"
                 VerticalOptions="{Binding PanelVerticalOptions, Source={x:Reference Root}}"
                 BackgroundColor="{Binding SurfaceColor, Source={x:Reference Root}}"
@@ -239,7 +194,7 @@
                             <LinearItemsLayout Orientation="Vertical" ItemSpacing="5" />
                         </CollectionView.ItemsLayout>
                         <CollectionView.ItemTemplate>
-                            <StaticResource Key="PopupLoadingActionTemplate" />
+                            <StaticResource Key="LoadingActionTemplate" />
                         </CollectionView.ItemTemplate>
                     </CollectionView>
                 </Grid>
