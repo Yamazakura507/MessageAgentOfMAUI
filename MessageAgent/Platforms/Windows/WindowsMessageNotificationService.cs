@@ -14,6 +14,8 @@ namespace MessageAgent.Services;
 
 internal sealed class WindowsMessageNotificationService : IMessageNotificationService
 {
+    private static readonly object DiagnosticLogLock = new();
+    private const long MaxDiagnosticLogBytes = 256 * 1024;
     private const uint TokenQuery = 0x0008;
     private const int TokenElevationInformation = 20;
 
@@ -46,6 +48,7 @@ internal sealed class WindowsMessageNotificationService : IMessageNotificationSe
     public Task<bool> ShowAsync(Message message, string? launchTarget = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(message);
+
         MessageNotificationContent content = message.From();
 
         return ShowAsync(content.Title, content.Description, launchTarget, cancellationToken);
@@ -121,6 +124,7 @@ internal sealed class WindowsMessageNotificationService : IMessageNotificationSe
                 };
 
                 manager.Register();
+
                 isRegistered = true;
 
                 WriteDiagnostic($"AppNotificationManager.Register succeeded. AppUserModelId='{appUserModelId}'.");
@@ -175,12 +179,18 @@ internal sealed class WindowsMessageNotificationService : IMessageNotificationSe
 
             string path = Path.Combine(directory, "WindowsNotifications.log");
 
-            File.AppendAllText(path, $"{DateTimeOffset.Now:O} {message}{Environment.NewLine}");
+            lock (DiagnosticLogLock)
+            {
+                if (File.Exists(path) && new FileInfo(path).Length > MaxDiagnosticLogBytes) File.Move(path, path + ".1", overwrite: true);
+
+                File.AppendAllText(path, $"{DateTimeOffset.Now:O} {message}{Environment.NewLine}");
+            }
+
             Debug.WriteLine($"MessageAgent: {message}");
         }
         catch
         {
-            // Diagnostics must not interfere with notification delivery.
+            
         }
     }
 

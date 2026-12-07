@@ -18,6 +18,7 @@ public partial class MessageTypeActionButtonView : ContentView
         ActionButton.Source = source;
         ActionButton.Opacity = isSelected ? 1 : 0.68;
         ToolTipProperties.SetText(ActionButton, tooltip);
+        SemanticProperties.SetDescription(ActionButton, tooltip);
     }
 
     private void OnClicked(object? sender, EventArgs e) => Clicked?.Invoke(this, EventArgs.Empty);
