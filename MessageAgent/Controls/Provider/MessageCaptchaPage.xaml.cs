@@ -47,8 +47,7 @@ public partial class MessageCaptchaPage : AnimatedModalPage
     private static readonly MessageCaptchaPosition[] Positions =
     {
         MessageCaptchaPosition.Horizontal,
-        MessageCaptchaPosition.Vertical,
-        MessageCaptchaPosition.FullArea
+        MessageCaptchaPosition.Vertical
     };
     private static readonly MessageCaptchaShape[] Shapes =
     {
@@ -183,6 +182,11 @@ public partial class MessageCaptchaPage : AnimatedModalPage
 
     private async ValueTask InitializeChallengeAsync()
     {
+        if (options.Mode == MessageCaptchaMode.Random)
+            throw new ArgumentException(
+                "Random CAPTCHA mode must be resolved by the MessageCaptchaOptions.ShowCaptchaAsync extension before the dialog is created.",
+                nameof(options));
+
         if (options.Mode == MessageCaptchaMode.Text)
         {
             answer = GenerateAnswer(options.SourceText, options.TextLength);
@@ -191,6 +195,9 @@ public partial class MessageCaptchaPage : AnimatedModalPage
 
             return;
         }
+
+        if (options.Mode != MessageCaptchaMode.Image)
+            throw new ArgumentOutOfRangeException(nameof(options), "Неизвестный режим CAPTCHA.");
 
         if (options.Image is null) throw new ArgumentException("Для CAPTCHA в режиме Image необходимо передать ImageSource.", nameof(options));
         if (options.Tolerance is < 0 or > 0.5) throw new ArgumentOutOfRangeException(nameof(options), "Tolerance должен находиться в диапазоне 0..0.5.");

@@ -8,7 +8,7 @@ namespace MessageAgent.Core.Models.Dialogs.Options
     public sealed class MessageCaptchaOptions
     {
         /// <summary>
-        /// Gets or sets whether the challenge uses text entry or an image puzzle.
+        /// Gets or sets whether the challenge uses text entry, an image puzzle, or randomly selects between them.
         /// </summary>
         public MessageCaptchaMode Mode { get; set; } = MessageCaptchaMode.Text;
 
@@ -43,7 +43,7 @@ namespace MessageAgent.Core.Models.Dialogs.Options
         public string CancelText { get; set; } = "Отмена";
 
         /// <summary>
-        /// Gets or sets the source image used by image-puzzle mode; it is required when <see cref="Mode"/> is <see cref="MessageCaptchaMode.Image"/>.
+        /// Gets or sets the source image used by image-puzzle mode. The shared-resource CAPTCHA extension selects and loads one of its configured images.
         /// </summary>
         public ImageSource? Image { get; set; }
 
