@@ -140,7 +140,7 @@
 
                         <Border Grid.Column="1"
                                 Grid.Row="0"
-                                Padding="6"
+                                Padding="0"
                                 BackgroundColor="{Binding Source={x:Reference Root}, Path=DialogType, Converter={StaticResource DialogColorConverter}, ConverterParameter=Surface}"
                                 Stroke="{Binding Source={x:Reference Root}, Path=DialogType, Converter={StaticResource DialogColorConverter}, ConverterParameter=Accent}"
                                 StrokeThickness="1.2">
@@ -148,8 +148,8 @@
                                 <shapes:RoundRectangle CornerRadius="12" />
                             </Border.StrokeShape>
                             <skia:SKCanvasView x:Name="PuzzleCanvas"
-                                               HeightRequest="260"
                                                HorizontalOptions="Fill"
+                                               SizeChanged="PuzzleCanvasOnSizeChanged"
                                                PaintSurface="PuzzleCanvasOnPaintSurface" />
                         </Border>
 

@@ -587,6 +587,15 @@ public partial class MessageCaptchaPage : AnimatedModalPage
         builder.Close();
     }
 
+    private void PuzzleCanvasOnSizeChanged(object? sender, EventArgs e)
+    {
+        if (sourceBitmap is null || PuzzleCanvas.Width <= 0) return;
+
+        double imageAspectRatio = sourceBitmap.Width / (double)sourceBitmap.Height;
+        double availableHeight = PuzzleCanvas.Width / imageAspectRatio;
+        PuzzleCanvas.HeightRequest = Math.Min(availableHeight, 420d);
+    }
+
     private void PuzzleCanvasOnPaintSurface(object? sender, SkiaSharp.Views.Maui.SKPaintSurfaceEventArgs e)
     {
         SKCanvas canvas = e.Surface.Canvas;
