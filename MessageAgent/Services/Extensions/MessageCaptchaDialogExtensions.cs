@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Security.Cryptography;
 using MessageAgent.Core.Enums.Dialog;
 using MessageAgent.Core.Models.Dialogs.Options;
@@ -9,6 +10,7 @@ namespace MessageAgent.Services.Extensions;
 /// </summary>
 public static class MessageCaptchaDialogExtensions
 {
+    private static readonly TimeSpan RandomImageLoadTimeout = TimeSpan.FromSeconds(5);
 
     /// <summary>
     /// Shows a CAPTCHA dialog. Random mode selects either high-distortion text or an image puzzle;
@@ -69,11 +71,36 @@ public static class MessageCaptchaDialogExtensions
                 throw new ArgumentException("CAPTCHA image names must be file names and cannot contain path separators.", nameof(captchaImageNames));
 
             string imageName = availableImageNames[RandomNumberGenerator.GetInt32(availableImageNames.Length)];
-            byte[] imageBytes = await loadImageAsync(imageName, cancellationToken).ConfigureAwait(false);
 
-            if (imageBytes is null || imageBytes.Length == 0) throw new InvalidOperationException($"The CAPTCHA image provider returned no data for '{imageName}'.");
+            try
+            {
+                using CancellationTokenSource imageLoadCts =
+                    CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
 
-            selectedOptions.Image = ImageSource.FromStream(() => new MemoryStream(imageBytes, writable: false));
+                if (options.Mode == MessageCaptchaMode.Random)
+                    imageLoadCts.CancelAfter(RandomImageLoadTimeout);
+
+                byte[] imageBytes = await loadImageAsync(imageName, imageLoadCts.Token).ConfigureAwait(false);
+
+                if (imageBytes is null || imageBytes.Length == 0)
+                    throw new InvalidOperationException($"The CAPTCHA image provider returned no data for '{imageName}'.");
+
+                selectedOptions.Image = ImageSource.FromStream(
+                    () => new MemoryStream(imageBytes, writable: false));
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception exception) when (options.Mode == MessageCaptchaMode.Random)
+            {
+                Debug.WriteLine(
+                    $"MessageAgent: random image CAPTCHA failed to load; using the local text challenge. {exception}");
+
+                selectedOptions.Mode = MessageCaptchaMode.Text;
+                selectedOptions.DistortionLevel = MessageCaptchaDistortionLevel.High;
+                selectedOptions.Image = null;
+            }
         }
         else if (selectedMode != MessageCaptchaMode.Text)
         {

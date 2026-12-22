@@ -48,7 +48,7 @@
                                    FontSize="19"
                                    FontAttributes="Bold"
                                    TextColor="{Binding Source={x:Reference Root}, Path=DialogType, Converter={StaticResource DialogColorConverter}, ConverterParameter=Accent}" />
-                            <Label Text="{Binding Source={x:Reference Root}, Path=Prompt}"
+                            <Label Text="{Binding Prompt}"
                                    FontSize="13"
                                    TextColor="{Binding Source={x:Reference Root}, Path=DialogType, Converter={StaticResource DialogColorConverter}, ConverterParameter=SecondaryForeground}" />
                         </VerticalStackLayout>
@@ -81,7 +81,7 @@
                     </Grid>
 
                     <VerticalStackLayout x:Name="TextChallenge"
-                                         IsVisible="{Binding Source={x:Reference Root}, Path=IsTextMode}"
+                                         IsVisible="{Binding IsTextMode}"
                                          Spacing="10">
                         <Border Padding="14"
                                 BackgroundColor="{Binding Source={x:Reference Root}, Path=DialogType, Converter={StaticResource DialogColorConverter}, ConverterParameter=Surface}"
@@ -93,6 +93,7 @@
                             <skia:SKCanvasView x:Name="CaptchaTextCanvas"
                                                HeightRequest="86"
                                                HorizontalOptions="Fill"
+                                               SizeChanged="CaptchaTextCanvasOnSizeChanged"
                                                PaintSurface="CaptchaTextCanvasOnPaintSurface" />
                         </Border>
                         <Entry x:Name="CaptchaAnswerEntry"
@@ -105,7 +106,7 @@
                     </VerticalStackLayout>
 
                     <Grid x:Name="ImageChallenge"
-                          IsVisible="{Binding Source={x:Reference Root}, Path=IsImageMode}"
+                          IsVisible="{Binding IsImageMode}"
                           ColumnDefinitions="Auto,*"
                           RowDefinitions="Auto,Auto,Auto,Auto"
                           ColumnSpacing="8"
@@ -148,6 +149,7 @@
                                 <shapes:RoundRectangle CornerRadius="12" />
                             </Border.StrokeShape>
                             <skia:SKCanvasView x:Name="PuzzleCanvas"
+                                               HeightRequest="260"
                                                HorizontalOptions="Fill"
                                                SizeChanged="PuzzleCanvasOnSizeChanged"
                                                PaintSurface="PuzzleCanvasOnPaintSurface" />
@@ -182,7 +184,7 @@
                         </Grid>
 
                         <Label x:Name="PuzzleModeLabel"
-                               Text="{Binding Source={x:Reference Root}, Path=PuzzleModeText}"
+                               Text="{Binding PuzzleModeText}"
                                Grid.Row="3"
                                Grid.ColumnSpan="2"
                                FontSize="11"
@@ -198,7 +200,7 @@
                         <Button x:Name="CancelButton"
                                 AutomationProperties.AutomationId="message-captcha-cancel"
                                 SemanticProperties.Description="{Binding Source={x:Reference Root}, Path=CancelText}"
-                                Text="{Binding Source={x:Reference Root}, Path=CancelText}"
+                                Text="{Binding CancelText}"
                                 Clicked="CancelButtonOnClicked"
                                 BackgroundColor="{Binding Source={x:Reference Root}, Path=DialogType, Converter={StaticResource DialogColorConverter}, ConverterParameter=Surface}"
                                 BorderColor="{Binding Source={x:Reference Root}, Path=DialogType, Converter={StaticResource DialogColorConverter}, ConverterParameter=Accent}"
@@ -208,8 +210,8 @@
                                 AutomationProperties.AutomationId="message-captcha-verify"
                                 SemanticProperties.Description="{Binding Source={x:Reference Root}, Path=VerifyText}"
                                 Grid.Column="1"
-                                IsVisible="{Binding Source={x:Reference Root}, Path=ShowVerifyButton}"
-                                Text="{Binding Source={x:Reference Root}, Path=VerifyText}"
+                                IsVisible="{Binding ShowVerifyButton}"
+                                Text="{Binding VerifyText}"
                                 Clicked="VerifyButtonOnClicked"
                                 BackgroundColor="{Binding Source={x:Reference Root}, Path=DialogType, Converter={StaticResource MessageTypeColorConverter}}"
                                 TextColor="{Binding Source={x:Reference Root}, Path=DialogType, Converter={StaticResource DialogColorConverter}, ConverterParameter=AccentContent}" />

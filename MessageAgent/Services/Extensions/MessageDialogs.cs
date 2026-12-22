@@ -3,6 +3,7 @@ using MessageAgent.Core.Enums.Link;
 using MessageAgent.Core.Models;
 using MessageAgent.Core.Models.Dialogs.Options;
 using MessageAgent.Core.Models.ExtentionKinds;
+using System.Diagnostics;
 using System.Text.RegularExpressions;
 
 namespace MessageAgent.Services.Extensions
@@ -41,13 +42,49 @@ namespace MessageAgent.Services.Extensions
             await MainThread.InvokeOnMainThreadAsync(async () =>
             {
                 dialog = await MessageCaptchaPage.CreateAsync(options);
+
                 Page page = hostPage
                     ?? Application.Current?.Windows.FirstOrDefault(window => window.Page is not null)?.Page
                     ?? throw new InvalidOperationException("Не удалось определить страницу для CAPTCHA. Передайте hostPage явно.");
 
-                if (page is Shell shell) page = shell.CurrentPage ?? shell;
+                // When the host belongs to Shell, modal navigation must go through
+                // Shell.Navigation. A CurrentPage.Navigation proxy can report a
+                // different ModalStack on Windows, even when the modal was pushed.
+                Shell? shell = page as Shell
+                    ?? (page as VisualElement)?.Window?.Page as Shell
+                    ?? Shell.Current;
+                INavigation navigation = page.Navigation;
+                string diagnosticPath = Path.Combine(Path.GetTempPath(), "IKP-CAPTCHA-Diagnostics.log");
 
-                await page.Navigation.PushModalAsync(dialog, animated: false);
+                void Trace(string message)
+                {
+                    try
+                    {
+                        File.AppendAllText(
+                            diagnosticPath,
+                            $"[{DateTimeOffset.Now:O}] {message}{Environment.NewLine}");
+                    }
+                    catch (Exception traceException)
+                    {
+                        Debug.WriteLine($"CAPTCHA diagnostic write failed: {traceException.Message}");
+                    }
+                }
+
+                Trace($"BEFORE_PUSH host={page.GetType().FullName}; shell={(shell is null ? "null" : shell.GetType().FullName)}; hostNav={navigation.GetType().FullName}; shellNav={(shell is null ? "null" : shell.Navigation.GetType().FullName)}; hostModalCount={navigation.ModalStack.Count}; shellModalCount={(shell?.Navigation.ModalStack.Count.ToString() ?? "n/a")}; route={shell?.CurrentState?.Location?.OriginalString ?? "n/a"}");
+
+                await navigation.PushModalAsync(dialog, animated: false);
+
+                INavigation? shellNavigation = shell?.Navigation;
+                INavigation? currentPageNavigation = shell?.CurrentPage?.Navigation;
+                bool pushedToHost = navigation.ModalStack.Contains(dialog);
+                bool pushedToShell = shellNavigation?.ModalStack.Contains(dialog) == true;
+                bool pushedToCurrentPage = currentPageNavigation?.ModalStack.Contains(dialog) == true;
+
+                Trace($"AFTER_PUSH hostStack={navigation.ModalStack.Count}; shellStack={shellNavigation?.ModalStack.Count.ToString() ?? "n/a"}; currentPageStack={currentPageNavigation?.ModalStack.Count.ToString() ?? "n/a"}; pushedHost={pushedToHost}; pushedShell={pushedToShell}; pushedCurrentPage={pushedToCurrentPage}; dialogType={dialog.GetType().FullName}");
+
+                if (!pushedToHost && !pushedToShell && !pushedToCurrentPage)
+                    throw new InvalidOperationException(
+                        $"CAPTCHA modal was not pushed. Host={page.GetType().Name}; shell={shell?.GetType().Name ?? "null"}; hostStack={navigation.ModalStack.Count}; shellStack={shellNavigation?.ModalStack.Count.ToString() ?? "n/a"}; currentPageStack={currentPageNavigation?.ModalStack.Count.ToString() ?? "n/a"}.");
             });
 
             return await dialog!.Result;

@@ -151,6 +151,15 @@ public partial class MessageCaptchaPage : AnimatedModalPage
         ModifierProcessor = MauiServiceProvider.GetRequiredService<ILottieModifierProcessor>();
 
         InitializeComponent();
+        BindingContext = this;
+
+        // Keep mode-dependent content explicit as well as data-bound. This ensures
+        // the selected challenge is visible before the first native canvas paint.
+        TextChallenge.IsVisible = IsTextMode;
+        ImageChallenge.IsVisible = IsImageMode;
+        VerifyButton.IsVisible = ShowVerifyButton;
+        CancelButton.Text = CancelText;
+        VerifyButton.Text = VerifyText;
 
         LottieResourceSettings closeSettings = MessageAgentLottieSettingsFactory.GetCloseSettings(AccentColor);
 
@@ -191,6 +200,8 @@ public partial class MessageCaptchaPage : AnimatedModalPage
         {
             answer = GenerateAnswer(options.SourceText, options.TextLength);
             PrepareTextCaptchaArtwork();
+            TextChallenge.IsVisible = true;
+            ImageChallenge.IsVisible = false;
             CaptchaTextCanvas.InvalidateSurface();
 
             return;
@@ -208,7 +219,10 @@ public partial class MessageCaptchaPage : AnimatedModalPage
         
         if (sourceBitmap.Width < 80 || sourceBitmap.Height < 80) throw new ArgumentException("Изображение CAPTCHA должно иметь размер не менее 80 × 80 пикселей.", nameof(options));
 
+        TextChallenge.IsVisible = false;
+        ImageChallenge.IsVisible = true;
         BuildPuzzle();
+        PuzzleCanvas.InvalidateSurface();
     }
 
     private static async ValueTask<Stream> OpenImageStreamAsync(ImageSource imageSource)
@@ -285,6 +299,11 @@ public partial class MessageCaptchaPage : AnimatedModalPage
                 index % 4 == 0,
                 (byte)Random.Shared.Next(65, 155)))
             .ToArray();
+    }
+
+    private void CaptchaTextCanvasOnSizeChanged(object? sender, EventArgs e)
+    {
+        CaptchaTextCanvas.InvalidateSurface();
     }
 
     private void CaptchaTextCanvasOnPaintSurface(object? sender, SkiaSharp.Views.Maui.SKPaintSurfaceEventArgs e)
@@ -419,6 +438,7 @@ public partial class MessageCaptchaPage : AnimatedModalPage
         OnPropertyChanged(nameof(ShowHorizontalSlider));
         OnPropertyChanged(nameof(ShowVerticalSlider));
         OnPropertyChanged(nameof(PuzzleModeText));
+        PuzzleModeLabel.Text = PuzzleModeText;
 
         int minDimension = Math.Min(sourceBitmap.Width, sourceBitmap.Height);
 
@@ -740,6 +760,13 @@ public partial class MessageCaptchaPage : AnimatedModalPage
             Overlay.FadeToAsync(1, 160, Easing.CubicOut),
             DialogPanel.FadeToAsync(1, 210, Easing.CubicOut),
             DialogPanel.ScaleToAsync(1, 230, Easing.CubicOut));
+
+        // Force a paint after the modal has entered the visual tree. The first
+        // invalidation can happen before the native Skia surface is attached.
+        if (IsTextMode)
+            CaptchaTextCanvas.InvalidateSurface();
+        else if (IsImageMode)
+            PuzzleCanvas.InvalidateSurface();
     }
 
     /// <summary>
